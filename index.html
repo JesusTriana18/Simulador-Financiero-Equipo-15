@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dashboard — Simulador Financiero (Sidebar)</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Flag Icons -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/flag-icons/6.10.0/css/flag-icons.min.css" rel="stylesheet">
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --bg:#0f172a;--panel:#0b1220;--border:#1f2937;--muted:#94a3b8;--sidebar:#0b1220;
+      --sidebar-w: 260px;
+    }
+    body{ background:var(--bg); color:#e2e8f0; }
+    .muted{ color:var(--muted); }
+    .panel{ background:var(--panel); border:1px solid var(--border); border-radius:14px; }
+    .kpi{ background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:.75rem 1rem; height:100%; }
+    .card-dark{
+      background:var(--panel); border:1px solid var(--border); border-radius:12px;
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .card-dark:hover{ transform: translateY(-3px); box-shadow:0 10px 30px rgba(0,0,0,.35); }
+    .pill{ border-radius:24px; padding:.25rem .6rem; font-size:.8rem; font-weight:600; }
+    .pill-up{ background:rgba(34,197,94,.15); color:#86efac; border:1px solid rgba(34,197,94,.35); }
+    .pill-down{ background:rgba(239,68,68,.12); color:#fca5a5; border:1px solid rgba(239,68,68,.35); }
+    .table-dark.table-hover tbody tr:hover{ background:#0f182f; cursor:pointer; }
+    .sparkline{ width:100%; height:56px; }
+
+    /* Layout con sidebar fijo en >= lg */
+    .layout{
+      display:flex; min-height:100vh; width:100%;
+    }
+    .sidebar{
+      width:var(--sidebar-w); background:var(--sidebar); border-right:1px solid var(--border);
+      position:fixed; top:0; bottom:0; left:0; padding:1rem; overflow-y:auto; display:none;
+    }
+    @media (min-width: 992px){
+      .sidebar{ display:block; }
+      .content{ margin-left:var(--sidebar-w); }
+    }
+    /* Topbar móvil */
+    .topbar{
+      background:var(--panel); border-bottom:1px solid var(--border);
+      position:sticky; top:0; z-index:1030;
+    }
+    .sidebar .nav-link{
+      color:#cbd5e1; border-radius:10px; padding:.65rem .75rem; margin-bottom:.3rem;
+    }
+    .sidebar .nav-link.active{ background:#1e293b; color:#fff; }
+    .brand{ letter-spacing:.3px; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <!-- SIDEBAR (desktop) -->
+    <aside class="sidebar d-none d-lg-block">
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <span class="h5 brand m-0">Simulador</span>
+      </div>
+      <small class="muted text-uppercase">Módulos</small>
+      <nav class="nav flex-column mt-2" id="sideNav">
+        <a class="nav-link active" data-target="pane-divisas" href="#"><span class="fi fi-us me-2"></span>Divisas</a>
+        <a class="nav-link" data-target="pane-bmv" href="#"><span class="fi fi-mx me-2"></span>Bolsa Mexicana (BMV)</a>
+        <a class="nav-link" data-target="pane-ny" href="#"><span class="fi fi-us me-2"></span>Nueva York (NYSE/NASDAQ)</a>
+      </nav>
+      <hr class="border-secondary-subtle">
+      <div class="small muted">Frecuencia de simulación: <strong>5 s</strong><br>Volatilidad: <strong>±2% acciones / ±1% FX</strong></div>
+    </aside>
+
+    <!-- CONTENT -->
+    <div class="content flex-grow-1">
+      <!-- TOPBAR (móvil) -->
+      <div class="topbar d-lg-none">
+        <div class="container-fluid py-2">
+          <div class="d-flex align-items-center justify-content-between">
+            <div class="d-flex align-items-center gap-2">
+              <button class="btn btn-outline-light btn-sm" data-bs-toggle="offcanvas" data-bs-target="#offcanvasSidebar">☰</button>
+              <span class="brand fw-semibold">Simulador Financiero</span>
+            </div>
+            <div class="text-end">
+              <small class="muted">Última actualización</small>
+              <div id="kpi-ultima" class="fw-semibold">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- OFFCANVAS SIDEBAR (móvil) -->
+      <div class="offcanvas offcanvas-start text-bg-dark" tabindex="-1" id="offcanvasSidebar">
+        <div class="offcanvas-header">
+          <h5 class="offcanvas-title">Módulos</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+        </div>
+        <div class="offcanvas-body">
+          <nav class="nav flex-column" id="sideNavMobile">
+            <a class="nav-link text-white" data-bs-dismiss="offcanvas" data-target="pane-divisas" href="#">Divisas</a>
+            <a class="nav-link text-white" data-bs-dismiss="offcanvas" data-target="pane-bmv" href="#">Bolsa Mexicana (BMV)</a>
+            <a class="nav-link text-white" data-bs-dismiss="offcanvas" data-target="pane-ny" href="#">Nueva York (NYSE/NASDAQ)</a>
+          </nav>
+        </div>
+      </div>
+
+      <!-- MAIN -->
+      <main class="container-fluid py-4">
+        <!-- HEADER KPIs -->
+        <div class="row g-3">
+          <div class="col-6 col-xl-3">
+            <div class="kpi">
+              <div class="small muted">Módulo activo</div>
+              <div class="h5 m-0" id="kpi-modulo">Divisas</div>
+              <div class="muted">Usa la barra lateral</div>
+            </div>
+          </div>
+          <div class="col-6 col-xl-3">
+            <div class="kpi">
+              <div class="small muted">Última actualización</div>
+              <div class="h5 m-0" id="kpi-ultima-desktop">—</div>
+              <div class="muted d-none d-lg-block">Hora local</div>
+            </div>
+          </div>
+          <div class="col-6 col-xl-3">
+            <div class="kpi">
+              <div class="small muted">Frecuencia</div>
+              <div class="h5 m-0">5 s</div>
+              <div class="muted">tick de simulación</div>
+            </div>
+          </div>
+          <div class="col-6 col-xl-3">
+            <div class="kpi">
+              <div class="small muted">Volatilidad</div>
+              <div class="h5 m-0">±2% acciones / ±1% FX</div>
+              <div class="muted">por tick</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANELS -->
+        <!-- DIVISAS -->
+        <section id="pane-divisas" class="panel p-3 mt-3">
+          <div class="d-flex align-items-center justify-content-between">
+            <h5 class="m-0">Divisas (MXN como base)</h5>
+            <small class="muted">Variación simulada ±1% / tick</small>
+          </div>
+          <div class="row g-3 mt-1">
+            <div class="col-lg-7">
+              <div class="row g-3 align-items-end">
+                <div class="col-md-6">
+                  <label class="form-label">Monto en MXN</label>
+                  <input id="mxnInput" type="number" class="form-control" placeholder="Ej. 2500">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Serie para gráfica</label>
+                  <select id="fxSelect" class="form-select"></select>
+                </div>
+              </div>
+              <div class="table-responsive mt-3">
+                <table class="table table-dark table-hover align-middle">
+                  <thead>
+                    <tr>
+                      <th>Moneda</th>
+                      <th>Par</th>
+                      <th>Tasa (MXN→X)</th>
+                      <th>Conversión</th>
+                      <th>Δ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fxBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="col-lg-5">
+              <div class="card-dark p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between">
+                  <h6 class="m-0">Gráfica — Divisa seleccionada</h6>
+                  <span class="muted small" id="fxChartLabel">—</span>
+                </div>
+                <canvas id="fxChart" height="220" class="mt-2"></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- BMV -->
+        <section id="pane-bmv" class="panel p-3 mt-3" style="display:none;">
+          <div class="d-flex align-items-center justify-content-between">
+            <h5 class="m-0">Bolsa Mexicana (BMV)</h5>
+            <small class="muted">Variación simulada ±2% / tick</small>
+          </div>
+          <div class="row g-3 mt-1">
+            <div class="col-lg-8">
+              <div class="row" id="bmvGrid"></div>
+            </div>
+            <div class="col-lg-4">
+              <div class="card-dark p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between">
+                  <h6 class="m-0">Gráfica — Emisora (BMV)</h6>
+                  <span class="muted small" id="bmvChartLabel">—</span>
+                </div>
+                <select id="bmvSelect" class="form-select mt-2 mb-2"></select>
+                <canvas id="bmvChart" height="240"></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- NY -->
+        <section id="pane-ny" class="panel p-3 mt-3" style="display:none;">
+          <div class="d-flex align-items-center justify-content-between">
+            <h5 class="m-0">Nueva York (NYSE/NASDAQ)</h5>
+            <small class="muted">Variación simulada ±2% / tick</small>
+          </div>
+          <div class="row g-3 mt-1">
+            <div class="col-lg-8">
+              <div class="row" id="nyGrid"></div>
+            </div>
+            <div class="col-lg-4">
+              <div class="card-dark p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between">
+                  <h6 class="m-0">Gráfica — Emisora (NYSE/NASDAQ)</h6>
+                  <span class="muted small" id="nyChartLabel">—</span>
+                </div>
+                <select id="nySelect" class="form-select mt-2 mb-2"></select>
+                <canvas id="nyChart" height="240"></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <footer class="text-center muted pt-3 pb-4">
+          <small>Simulación</small>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    // =========================
+    // CONFIGURACIÓN / CATÁLOGOS
+    // =========================
+    const FX_LIST = [
+      { code: 'USD', flag: 'fi-us', name: 'Dólar estadounidense', rate: 0.055 },
+      { code: 'EUR', flag: 'fi-eu', name: 'Euro', rate: 0.050 },
+      { code: 'CAD', flag: 'fi-ca', name: 'Dólar canadiense', rate: 0.075 },
+      { code: 'JPY', flag: 'fi-jp', name: 'Yen japonés', rate: 8.20 },   // MXN->JPY
+      { code: 'GBP', flag: 'fi-gb', name: 'Libra esterlina', rate: 0.043 },
+      { code: 'BRL', flag: 'fi-br', name: 'Real brasileño', rate: 0.30 },
+      { code: 'ARS', flag: 'fi-ar', name: 'Peso argentino', rate: 49.00 }
+    ];
+    const BMV = [
+      { ticker: 'AMXL', name: 'América Móvil L', price: 18.20 },
+      { ticker: 'BIMBOA', name: 'Grupo Bimbo A', price: 92.40 },
+      { ticker: 'WALMEX', name: 'Walmart de México', price: 78.50 },
+      { ticker: 'CEMEXCPO', name: 'Cemex CPO', price: 10.90 },
+      { ticker: 'TLEVISA CPO', name: 'Televisa CPO', price: 14.35 }
+    ];
+    const NY = [
+      { ticker: 'AAPL', name: 'Apple Inc.', price: 185.30 },
+      { ticker: 'MSFT', name: 'Microsoft Corp.', price: 415.10 },
+      { ticker: 'TSLA', name: 'Tesla, Inc.', price: 265.50 },
+      { ticker: 'AMZN', name: 'Amazon.com, Inc.', price: 170.80 },
+      { ticker: 'NVDA', name: 'NVIDIA Corp.', price: 118.20 }
+    ];
+
+    // Parámetros de simulación
+    const FX_VOL = 0.01;      // ±1% por tick
+    const EQUITY_VOL = 0.02;  // ±2% por tick
+    const TICK_MS = 5000;     // 5s
+    const HIST_LEN = 60;      // puntos de historia
+
+    // Estado
+    let fx = JSON.parse(JSON.stringify(FX_LIST));
+    let bmv = JSON.parse(JSON.stringify(BMV));
+    let ny  = JSON.parse(JSON.stringify(NY));
+    let mxnAmount = 0;
+
+    // Historias (para gráficas)
+    const fxHistory  = new Map(); // code -> [rates]
+    const bmvHistory = new Map(); // ticker -> [prices]
+    const nyHistory  = new Map(); // ticker -> [prices]
+
+    // Charts
+    let fxChart, bmvChart, nyChart;
+    const sparkChartsBMV = new Map(); // ticker->Chart
+    const sparkChartsNY  = new Map(); // ticker->Chart
+
+    // Utils
+    const fmt  = new Intl.NumberFormat('es-MX',{ minimumFractionDigits:2, maximumFractionDigits:2 });
+    const fmt4 = new Intl.NumberFormat('es-MX',{ minimumFractionDigits:4, maximumFractionDigits:4 });
+    const now  = () => new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    const setLastUpdate = () => {
+      document.getElementById('kpi-ultima').textContent = now();
+      document.getElementById('kpi-ultima-desktop').textContent = document.getElementById('kpi-ultima').textContent;
+    };
+    const sanitizeId = (s)=> s.replace(/\s+/g,'_').replace(/[^\w\-]/g,'');
+    function boundedRandomFactor(vol){ return 1 + (Math.random()*(2*vol)-vol); }
+    function pushHistory(map, key, value){
+      if(!map.has(key)) map.set(key, []);
+      const arr = map.get(key);
+      arr.push(value);
+      if(arr.length > HIST_LEN) arr.shift();
+      return arr;
+    }
+
+    // ====== DIVISAS ======
+    function renderFXSelect(){
+      const sel = document.getElementById('fxSelect');
+      sel.innerHTML = '';
+      fx.forEach(r=>{
+        const opt = document.createElement('option');
+        opt.value = r.code; opt.textContent = `${r.code} — ${r.name}`;
+        sel.appendChild(opt);
+      });
+      if(!sel.value && fx.length) sel.value = fx[0].code;
+      document.getElementById('fxChartLabel').textContent = sel.value;
+    }
+    function renderFXTable(){
+      const tbody = document.getElementById('fxBody');
+      tbody.innerHTML = '';
+      fx.forEach(row=>{
+        const converted = mxnAmount ? (mxnAmount * row.rate) : 0;
+        const visualDelta = (Math.random()<0.5?-1:1) * (Math.random()*0.5);
+        const up = visualDelta>=0;
+        const tr = document.createElement('tr');
+        tr.dataset.code = row.code;
+        tr.innerHTML = `
+          <td><span class="${row.flag}"></span>${row.name} (${row.code})</td>
+          <td>MXN/${row.code}</td>
+          <td>${(row.code==='JPY'||row.code==='ARS')?fmt4.format(row.rate):fmt.format(row.rate)}</td>
+          <td><strong>${converted?(row.code==='JPY'||row.code==='ARS'?fmt4.format(converted):fmt.format(converted)):'—'}</strong></td>
+          <td><span class="pill ${up?'pill-up':'pill-down'}">${up?'+':''}${fmt4.format(visualDelta)}%</span></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+    function updateFXRates(){
+      fx = fx.map(row=>{
+        const next = +(row.rate * boundedRandomFactor(FX_VOL)).toFixed(6);
+        pushHistory(fxHistory, row.code, next);
+        return {...row, rate: next};
+      });
+    }
+    function buildFXChart(){
+      const ctx = document.getElementById('fxChart').getContext('2d');
+      const sel = document.getElementById('fxSelect').value;
+      const arr = fxHistory.get(sel)||[];
+      if(fxChart) fxChart.destroy();
+      fxChart = new Chart(ctx,{
+        type:'line',
+        data:{ labels:arr.map((_,i)=>i+1), datasets:[{ label:`MXN → ${sel}`, data:arr, tension:.35, borderWidth:2, pointRadius:0 }] },
+        options:{ plugins:{legend:{display:false}}, scales:{ x:{display:false}, y:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(148,163,184,.15)' } } } }
+      });
+      document.getElementById('fxChartLabel').textContent = sel;
+    }
+    function refreshFXChartOnly(){
+      if(!fxChart) return buildFXChart();
+      const sel = document.getElementById('fxSelect').value;
+      const arr = fxHistory.get(sel)||[];
+      fxChart.data.labels = arr.map((_,i)=>i+1);
+      fxChart.data.datasets[0].label = `MXN → ${sel}`;
+      fxChart.data.datasets[0].data  = arr;
+      fxChart.update('none');
+      document.getElementById('fxChartLabel').textContent = sel;
+    }
+
+    // ====== ACCIONES (BMV/NY) ======
+    function equityCard(stock, group){
+      const id = sanitizeId(group+'-'+stock.ticker);
+      const col = document.createElement('div');
+      col.className = 'col-12 col-sm-6 col-lg-4';
+      col.innerHTML = `
+        <div class="card-dark p-3 mb-3" data-ticker="${stock.ticker}" data-group="${group}">
+          <div class="d-flex align-items-center justify-content-between">
+            <h5 class="m-0">${stock.ticker}</h5>
+            <span class="muted small">${group}</span>
+          </div>
+          <div class="muted">${stock.name}</div>
+          <div class="h4 mt-2 mb-2">$${fmt.format(stock.price)}</div>
+          <canvas id="spark-${id}" class="sparkline"></canvas>
+        </div>
+      `;
+      return col;
+    }
+    function renderBMVGrid(){
+      const grid = document.getElementById('bmvGrid');
+      grid.innerHTML = '';
+      bmv.forEach(s=> grid.appendChild(equityCard(s,'BMV')));
+      // sparklines
+      bmv.forEach(s=> buildOrUpdateSpark('BMV', s.ticker, bmvHistory.get(s.ticker)||[s.price], sparkChartsBMV));
+      // selector principal
+      const sel = document.getElementById('bmvSelect');
+      sel.innerHTML = bmv.map(s=>`<option value="${s.ticker}">${s.ticker} — ${s.name}</option>`).join('');
+      if(!sel.value && bmv.length) sel.value = bmv[0].ticker;
+      document.getElementById('bmvChartLabel').textContent = sel.value;
+    }
+    function renderNYGrid(){
+      const grid = document.getElementById('nyGrid');
+      grid.innerHTML = '';
+      ny.forEach(s=> grid.appendChild(equityCard(s,'NYSE/NASDAQ')));
+      ny.forEach(s=> buildOrUpdateSpark('NY', s.ticker, nyHistory.get(s.ticker)||[s.price], sparkChartsNY));
+      const sel = document.getElementById('nySelect');
+      sel.innerHTML = ny.map(s=>`<option value="${s.ticker}">${s.ticker} — ${s.name}</option>`).join('');
+      if(!sel.value && ny.length) sel.value = ny[0].ticker;
+      document.getElementById('nyChartLabel').textContent = sel.value;
+    }
+    function buildOrUpdateSpark(group, ticker, dataArr, map){
+      const canvasId = 'spark-'+sanitizeId((group==='BMV'?'BMV':'NYSE/NASDAQ')+'-'+ticker);
+      const ctx = document.getElementById(canvasId)?.getContext('2d');
+      if(!ctx) return;
+      if(!map.has(ticker)){
+        const c = new Chart(ctx,{
+          type:'line',
+          data:{ labels:dataArr.map((_,i)=>i+1), datasets:[{ data:dataArr, tension:.35, borderWidth:2, pointRadius:0 }] },
+          options:{ plugins:{ legend:{ display:false }, tooltip:{ enabled:false } }, scales:{ x:{display:false}, y:{display:false} } }
+        });
+        map.set(ticker,c);
+      }else{
+        const c = map.get(ticker);
+        c.data.labels = dataArr.map((_,i)=>i+1);
+        c.data.datasets[0].data = dataArr;
+        c.update('none');
+      }
+    }
+    function buildMainEquityChart(which){
+      const selId = which==='BMV' ? 'bmvSelect' : 'nySelect';
+      const chartId = which==='BMV' ? 'bmvChart' : 'nyChart';
+      const labelId = which==='BMV' ? 'bmvChartLabel' : 'nyChartLabel';
+      const historyMap = which==='BMV' ? bmvHistory : nyHistory;
+      const current = document.getElementById(selId).value;
+      const arr = historyMap.get(current)||[];
+      const ctx = document.getElementById(chartId).getContext('2d');
+      if(which==='BMV'){ if(bmvChart) bmvChart.destroy(); }
+      else { if(nyChart) nyChart.destroy(); }
+      const chart = new Chart(ctx,{
+        type:'line',
+        data:{ labels:arr.map((_,i)=>i+1), datasets:[{ label:current, data:arr, tension:.35, borderWidth:2, pointRadius:0 }] },
+        options:{ plugins:{ legend:{ display:false } }, scales:{ x:{display:false}, y:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(148,163,184,.15)'} } } }
+      });
+      if(which==='BMV'){ bmvChart = chart; } else { nyChart = chart; }
+      document.getElementById(labelId).textContent = current;
+    }
+    function refreshMainEquityChart(which){
+      const chart = which==='BMV'? bmvChart : nyChart;
+      const historyMap = which==='BMV' ? bmvHistory : nyHistory;
+      const selId = which==='BMV' ? 'bmvSelect' : 'nySelect';
+      if(!chart) return buildMainEquityChart(which);
+      const current = document.getElementById(selId).value;
+      const arr = historyMap.get(current)||[];
+      chart.data.labels = arr.map((_,i)=>i+1);
+      chart.data.datasets[0].label = current;
+      chart.data.datasets[0].data = arr;
+      chart.update('none');
+      document.getElementById(which==='BMV' ? 'bmvChartLabel' : 'nyChartLabel').textContent = current;
+    }
+
+    // ====== TICKS (SIMULACIÓN) ======
+    function primeHistories(){
+      fx.forEach(r=>{ const a=[]; for(let i=0;i<8;i++) a.push(r.rate); fxHistory.set(r.code,a); });
+      bmv.forEach(s=>{ const a=[]; for(let i=0;i<8;i++) a.push(s.price); bmvHistory.set(s.ticker,a); });
+      ny.forEach(s=>{  const a=[]; for(let i=0;i<8;i++) a.push(s.price); nyHistory.set(s.ticker,a); });
+    }
+    function updateEquities(){
+      const evolve = (s, map)=>{
+        const next = +(s.price * boundedRandomFactor(EQUITY_VOL)).toFixed(2);
+        pushHistory(map, s.ticker, next);
+        return {...s, price: next};
+      };
+      bmv = bmv.map(s=> evolve(s, bmvHistory));
+      ny  = ny.map(s=> evolve(s, nyHistory));
+    }
+    function tick(){
+      // FX
+      updateFXRates();
+      renderFXTable();
+      refreshFXChartOnly();
+      // Equities
+      updateEquities();
+      renderBMVGrid(); refreshMainEquityChart('BMV');
+      renderNYGrid();  refreshMainEquityChart('NY');
+      // KPIs
+      setLastUpdate();
+    }
+
+    // ====== NAVEGACIÓN SIDEBAR ======
+    function showPanel(id){
+      ['pane-divisas','pane-bmv','pane-ny'].forEach(pid=>{
+        document.getElementById(pid).style.display = (pid===id)?'':'none';
+      });
+      // Sidebar desktop
+      document.querySelectorAll('.sidebar [data-target]').forEach(a=>{
+        a.classList.toggle('active', a.getAttribute('data-target')===id);
+      });
+      // KPI módulo
+      const map = { 'pane-divisas':'Divisas', 'pane-bmv':'Bolsa Mexicana (BMV)', 'pane-ny':'Nueva York (NYSE/NASDAQ)' };
+      document.getElementById('kpi-modulo').textContent = map[id]||'—';
+    }
+
+    // Delegación (desktop)
+    document.querySelector('.sidebar')?.addEventListener('click', (e)=>{
+      const link = e.target.closest('[data-target]');
+      if(!link) return;
+      e.preventDefault();
+      showPanel(link.getAttribute('data-target'));
+    });
+    // Delegación (móvil offcanvas)
+    document.getElementById('sideNavMobile').addEventListener('click', (e)=>{
+      const link = e.target.closest('[data-target]');
+      if(!link) return;
+      showPanel(link.getAttribute('data-target'));
+    });
+
+    // Eventos de interacción
+    document.addEventListener('click', (e)=>{
+      const tr = e.target.closest('#fxBody tr');
+      if(tr){
+        const code = tr.dataset.code;
+        const sel = document.getElementById('fxSelect');
+        sel.value = code;
+        refreshFXChartOnly();
+      }
+    });
+    document.getElementById('mxnInput').addEventListener('input', (e)=>{
+      mxnAmount = parseFloat(e.target.value)||0;
+      renderFXTable();
+    });
+    document.getElementById('fxSelect').addEventListener('change', buildFXChart);
+    document.getElementById('bmvSelect').addEventListener('change', ()=> refreshMainEquityChart('BMV'));
+    document.getElementById('nySelect').addEventListener('change',  ()=> refreshMainEquityChart('NY'));
+
+    // ====== BOOT ======
+    function boot(){
+      primeHistories();
+      // DIVISAS
+      renderFXSelect();
+      renderFXTable();
+      buildFXChart();
+      // BMV / NY
+      renderBMVGrid(); buildMainEquityChart('BMV');
+      renderNYGrid();  buildMainEquityChart('NY');
+      // KPI
+      setLastUpdate();
+      // Mostrar por defecto
+      showPanel('pane-divisas');
+      // Loop
+      setInterval(tick, TICK_MS);
+    }
+    document.addEventListener('DOMContentLoaded', boot);
+  </script>
+</body>
+</html>
